@@ -28,6 +28,7 @@ class CostAndUsageTest {
     @Autowired DeploymentService deploymentService;
     @Autowired UsageService usageService;
     @Autowired CostService costService;
+    @Autowired InstanceService instanceService;
 
     private Tenant newTenant() {
         return tenantService.create(new TenantRequest("t-" + UUID.randomUUID(), PlanTier.PRO));
@@ -74,12 +75,14 @@ class CostAndUsageTest {
         YearMonth month = YearMonth.now(java.time.ZoneOffset.UTC);
         assertEquals(36.5, costService.estimate(tenant.getId(), month)
                 .instancesMonthlyEstimate(), 1e-9);
-        // stop via deployment's instance through a fresh estimate after terminate
-        deploymentService.fail(
-                deploy(tenant, "temp", InstanceType.QUEUE, SizeTier.SMALL).getId(), "x");
+        Deployment queue = deploy(tenant, "jobs", InstanceType.QUEUE, SizeTier.SMALL);
+        CostEstimate both = costService.estimate(tenant.getId(), month);
+        assertEquals(2, both.runningInstances().size());
+        instanceService.stop(queue.getInstance().getId());
         CostEstimate after = costService.estimate(tenant.getId(), month);
         assertEquals(1, after.runningInstances().size());
         assertEquals(compute.getInstance().getId(), after.runningInstances().get(0).instanceId());
+        assertEquals(36.5, after.instancesMonthlyEstimate(), 1e-9);
     }
 
     @Test
